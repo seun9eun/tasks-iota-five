@@ -10,12 +10,16 @@ import {
   getKoreaThisWeekRange,
   getKoreaTodayYYYYMMDD,
   buildTaskScheduleLookup,
+  isTaskInProgress,
+  getTaskRemaining,
+  stripInProgress,
 } from '../utils/dateUtils';
 import {
   CheckSquare,
   Square,
   CheckCircle2,
   Circle,
+  CircleDot,
   Plus,
   GripVertical,
   Clock,
@@ -40,6 +44,7 @@ interface TaskListPanelProps {
   calendarEvents?: GoogleCalendarEvent[];
   onSelectListId: (id: string) => void;
   onToggleComplete: (task: GoogleTask) => void;
+  onToggleInProgress: (task: GoogleTask) => void;
   onAddTaskClick: () => void;
   onEditTaskClick: (task: GoogleTask) => void;
   onDeleteTaskClick: (task: GoogleTask) => void;
@@ -55,6 +60,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
   calendarEvents = [],
   onSelectListId,
   onToggleComplete,
+  onToggleInProgress,
   onAddTaskClick,
   onEditTaskClick,
   onDeleteTaskClick,
@@ -317,8 +323,35 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
     }
   };
 
+  const taskNotesWithoutMarker = (task: GoogleTask) => stripInProgress(task.notes);
+
+  /** [under way, everything else], order preserved within each. */
+  const splitByProgress = (list: GoogleTask[]): [GoogleTask[], GoogleTask[]] => [
+    list.filter(isTaskInProgress),
+    list.filter((t) => !isTaskInProgress(t)),
+  ];
+
+  const renderInProgressSection = (list: GoogleTask[], isOverdueSection = false) => {
+    if (list.length === 0) return null;
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center px-1">
+          <span className="text-[11px] font-bold text-violet-800 flex items-center gap-1">
+            <CircleDot className="w-3.5 h-3.5 text-violet-500" />
+            진행중 ({list.length})
+          </span>
+        </div>
+        <div className="space-y-2">
+          {list.map((t) => renderTaskCard(t, isOverdueSection))}
+        </div>
+      </div>
+    );
+  };
+
   const renderTaskCard = (task: GoogleTask, isOverdueSection: boolean = false) => {
     const isCompleted = task.status === 'completed';
+    const inProgress = isTaskInProgress(task);
+    const remaining = getTaskRemaining(task);
     const durationMins = task.durationMinutes || 60;
 
     return (
@@ -332,6 +365,8 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
             ? 'opacity-60 bg-slate-50/50'
             : isOverdueSection
             ? 'border-l-[3px] border-l-amber-400'
+            : inProgress
+            ? 'border-l-[3px] border-l-violet-400'
             : 'hover:border-slate-300'
         }`}
       >
@@ -357,9 +392,14 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
               </h3>
               {renderDueDateBadge(task, isOverdueSection)}
             </div>
-            {task.notes && (
+            {remaining && (
+              <p className="text-[11px] font-semibold text-violet-700 mt-1 leading-relaxed">
+                남은 것 · {remaining}
+              </p>
+            )}
+            {taskNotesWithoutMarker(task) && (
               <p className="text-[11px] text-slate-500 line-clamp-2 mt-1 leading-relaxed">
-                {task.notes}
+                {taskNotesWithoutMarker(task)}
               </p>
             )}
           </div>
@@ -372,6 +412,8 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
           >
             {isCompleted ? (
               <CheckCircle2 className="w-[18px] h-[18px] text-emerald-600" />
+            ) : inProgress ? (
+              <CircleDot className="w-[18px] h-[18px] text-violet-500" />
             ) : (
               <Circle className="w-[18px] h-[18px] text-slate-300 hover:text-blue-600" />
             )}
@@ -397,6 +439,21 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
 
           {/* Quick Schedule, Edit & Delete Buttons */}
           <div className="flex items-center gap-1.5">
+            {!isCompleted && (
+              <button
+                type="button"
+                onClick={() => onToggleInProgress(task)}
+                className={`inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg border transition cursor-pointer active:scale-95 shrink-0 ${
+                  inProgress
+                    ? 'text-violet-700 bg-violet-50 border-violet-200'
+                    : 'text-slate-500 bg-slate-50 border-slate-200 hover:text-violet-700 hover:border-violet-200'
+                }`}
+                title={inProgress ? '진행중 표시 해제' : '진행중으로 표시'}
+              >
+                <CircleDot className="w-3 h-3" />
+                <span>진행중</span>
+              </button>
+            )}
             {onScheduleTaskQuickly && !isCompleted && (
               <button
                 type="button"
@@ -590,19 +647,29 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
             </div>
           ) : (
             <>
-              {/* Section 1 - Today's Tasks */}
+              {/* Section 1 - Today's Tasks, work under way first */}
               {filteredTodayTasks.length > 0 ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between px-1">
-                    <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                      <CalendarDays className="w-3.5 h-3.5 text-blue-600" />
-                      오늘의 할 일 ({filteredTodayTasks.length})
-                    </span>
-                  </div>
-                  <div className="space-y-2">
-                    {filteredTodayTasks.map((t) => renderTaskCard(t, false))}
-                  </div>
-                </div>
+                (() => {
+                  const [started, notStarted] = splitByProgress(filteredTodayTasks);
+                  return (
+                    <div className="space-y-3">
+                      {renderInProgressSection(started)}
+                      {notStarted.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between px-1">
+                            <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                              <CalendarDays className="w-3.5 h-3.5 text-blue-600" />
+                              오늘의 할 일 ({notStarted.length})
+                            </span>
+                          </div>
+                          <div className="space-y-2">
+                            {notStarted.map((t) => renderTaskCard(t, false))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()
               ) : (
                 <div className="p-3.5 bg-blue-50/40 border border-blue-100 rounded-xl text-center">
                   <p className="text-xs text-blue-800 font-semibold">오늘 마감인 할 일이 없습니다.</p>
@@ -636,17 +703,39 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
               <p className="text-slate-500 font-medium text-xs">미완료된 할 일이 없습니다!</p>
             </div>
           ) : (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1">
-                  <ListTodo className="w-3.5 h-3.5 text-blue-600" />
-                  미완료 할 일 ({activeTasks.length})
-                </span>
-              </div>
-              <div className="space-y-2">
-                {activeTasks.map((t) => renderTaskCard(t, isTaskOverdue(t)))}
-              </div>
-            </div>
+            (() => {
+              const [started, notStarted] = splitByProgress(activeTasks);
+              return (
+                <div className="space-y-3">
+                  {started.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center px-1">
+                        <span className="text-[11px] font-bold text-violet-800 flex items-center gap-1">
+                          <CircleDot className="w-3.5 h-3.5 text-violet-500" />
+                          진행중 ({started.length})
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {started.map((t) => renderTaskCard(t, isTaskOverdue(t)))}
+                      </div>
+                    </div>
+                  )}
+                  {notStarted.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between px-1">
+                        <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1">
+                          <ListTodo className="w-3.5 h-3.5 text-blue-600" />
+                          아직 시작 안 함 ({notStarted.length})
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {notStarted.map((t) => renderTaskCard(t, isTaskOverdue(t)))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           )
         ) : (
           filteredThisWeekTasks.length === 0 && filteredOverdueTasks.length === 0 ? (
@@ -699,7 +788,12 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
                       <p className="text-[11px] text-slate-300 py-2 px-1">비어 있음</p>
                     ) : (
                       <div className="space-y-2 pt-2">
-                        {day.tasks.map((t) => renderTaskCard(t, false))}
+                        {[...day.tasks]
+                          .sort(
+                            (a, b) =>
+                              Number(isTaskInProgress(b)) - Number(isTaskInProgress(a))
+                          )
+                          .map((t) => renderTaskCard(t, false))}
                       </div>
                     )}
                   </div>

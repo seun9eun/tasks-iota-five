@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { GoogleTask } from '../types';
-import { getKoreaTodayYYYYMMDD, getKoreaISOString } from '../utils/dateUtils';
-import { X, CheckSquare, Tag, Settings } from 'lucide-react';
+import {
+  getKoreaTodayYYYYMMDD,
+  getKoreaISOString,
+  isTaskInProgress,
+  setNotesInProgress,
+  stripInProgress,
+} from '../utils/dateUtils';
+import { X, CheckSquare, Tag, Settings, CircleDot } from 'lucide-react';
 
 interface TaskModalProps {
   isOpen: boolean;
@@ -22,6 +28,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
+  // Kept apart from the notes box: the marker lives in the notes field, but
+  // showing it there would invite someone to edit it by hand.
+  const [inProgress, setInProgress] = useState(false);
   const [due, setDue] = useState('');
   const [selectedPrefix, setSelectedPrefix] = useState<string>('');
 
@@ -39,7 +48,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       const { prefix, body } = parsePrefixAndTitle(task.title || '');
       setSelectedPrefix(prefixes.includes(prefix) ? prefix : prefix ? prefix : '');
       setTitle(task.title || '');
-      setNotes(task.notes || '');
+      setNotes(stripInProgress(task.notes));
+      setInProgress(isTaskInProgress(task));
       setDue(task.due ? getKoreaTodayYYYYMMDD(task.due) : getKoreaTodayYYYYMMDD());
     } else {
       setSelectedPrefix(prefixes.length > 0 ? prefixes[0] : '');
@@ -75,7 +85,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
     onSave({
       title: finalTitle,
-      notes: notes.trim() || undefined,
+      notes: setNotesInProgress(notes.trim(), inProgress) || undefined,
       due: due ? getKoreaISOString(due) : undefined,
     });
     onClose();
@@ -167,6 +177,33 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 className="w-full text-sm px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition resize-none"
               />
             </div>
+
+            {/* Started but not finished */}
+            <label
+              htmlFor="task-in-progress"
+              className={`flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border cursor-pointer transition ${
+                inProgress
+                  ? 'bg-violet-50 border-violet-200'
+                  : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <input
+                id="task-in-progress"
+                type="checkbox"
+                checked={inProgress}
+                onChange={(e) => setInProgress(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-violet-600 cursor-pointer"
+              />
+              <span className="min-w-0">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                  <CircleDot className="w-3.5 h-3.5 text-violet-500" />
+                  진행중 (손은 댔지만 아직 끝나지 않음)
+                </span>
+                <span className="block text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                  목록 맨 위에 따로 모여 보입니다. 완료로 표시하면 자동으로 해제됩니다.
+                </span>
+              </span>
+            </label>
 
             {/* Due Date */}
             <div>

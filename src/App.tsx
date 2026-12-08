@@ -32,7 +32,14 @@ import { EventModal } from './components/EventModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { PrefixManagerModal, DEFAULT_PREFIXES } from './components/PrefixManagerModal';
 import { QuickAddCard } from './components/QuickAddCard';
-import { isTaskToday, getKoreaISOString, getKoreaTodayYYYYMMDD } from './utils/dateUtils';
+import {
+  isTaskToday,
+  getKoreaISOString,
+  getKoreaTodayYYYYMMDD,
+  isTaskInProgress,
+  setNotesInProgress,
+  stripInProgress,
+} from './utils/dateUtils';
 import { CheckCircle2, AlertCircle, Sparkles, CheckSquare, Calendar as CalendarIcon, PlusCircle, Target, Settings, Tag, Zap } from 'lucide-react';
 
 export default function App() {
@@ -361,28 +368,60 @@ export default function App() {
     }
   };
 
+  const listIdForTask = (task: GoogleTask) =>
+    task.tasklistId ||
+    (selectedListId === 'all-lists' ? taskLists[0]?.id || '@default' : selectedListId);
+
   // Task Toggle Completion
   const handleToggleTaskComplete = async (task: GoogleTask) => {
     const newStatus = task.status === 'completed' ? 'needsAction' : 'completed';
-    // Optimistic UI update
+    // Finishing clears the in-progress marker, which would otherwise outlive the
+    // state it describes and come back the moment the task is reopened.
+    const newNotes = newStatus === 'completed' ? stripInProgress(task.notes) : task.notes;
+
     setTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, status: newStatus } : t))
+      prev.map((t) => (t.id === task.id ? { ...t, status: newStatus, notes: newNotes } : t))
     );
 
     if (isAuthenticated && accessToken) {
       try {
-        const targetListId = task.tasklistId || (selectedListId === 'all-lists' ? (taskLists[0]?.id || '@default') : selectedListId);
-        await updateTaskApi(accessToken, targetListId, task.id, {
+        await updateTaskApi(accessToken, listIdForTask(task), task.id, {
           status: newStatus,
+          notes: newNotes || '',
         });
       } catch (err: any) {
         showToast('할 일 상태 업데이트에 실패했습니다.', 'error');
         // Revert on error
         setTasks((prev) =>
-          prev.map((t) => (t.id === task.id ? { ...t, status: task.status } : t))
+          prev.map((t) =>
+            t.id === task.id ? { ...t, status: task.status, notes: task.notes } : t
+          )
         );
       }
     }
+  };
+
+  // Mark a task started-but-not-finished, or clear that again.
+  const handleToggleInProgress = async (task: GoogleTask) => {
+    const turningOn = !isTaskInProgress(task);
+    const newNotes = setNotesInProgress(task.notes, turningOn);
+
+    setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, notes: newNotes } : t)));
+
+    if (isAuthenticated && accessToken) {
+      try {
+        await updateTaskApi(accessToken, listIdForTask(task), task.id, { notes: newNotes });
+      } catch (err: any) {
+        showToast('진행중 표시에 실패했습니다.', 'error');
+        setTasks((prev) =>
+          prev.map((t) => (t.id === task.id ? { ...t, notes: task.notes } : t))
+        );
+      }
+    }
+    showToast(
+      turningOn ? `'${task.title}' 진행중으로 표시했습니다.` : '진행중 표시를 해제했습니다.',
+      'info'
+    );
   };
 
   // Task Duration Update
@@ -747,6 +786,11 @@ export default function App() {
     setEventModalOpen(true);
   }, []);
 
+  const inProgressTodayCount = useMemo(
+    () => tasks.filter((t) => isTaskToday(t, calendarEvents) && isTaskInProgress(t)).length,
+    [tasks, calendarEvents]
+  );
+
   // Calculations for Bento Stats (Memoized)
   const { totalTodayTaskCount, completedTodayTaskCount, todayCompletionPercentage } = useMemo(() => {
     const today = tasks.filter((t) => isTaskToday(t, calendarEvents));
@@ -885,13 +929,27 @@ export default function App() {
                 <Target className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 일간목표 달성률
               </span>
-              <span className="hidden sm:inline text-xs font-extrabold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100 whitespace-nowrap">
-                {completedTodayTaskCount}/{totalTodayTaskCount} 완료
+              <span className="hidden sm:flex items-center gap-1.5 whitespace-nowrap">
+                {inProgressTodayCount > 0 && (
+                  <span className="text-xs font-extrabold text-violet-700 bg-violet-50 px-2 py-0.5 rounded-full border border-violet-100">
+                    진행중 {inProgressTodayCount}
+                  </span>
+                )}
+                <span className="text-xs font-extrabold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
+                  {completedTodayTaskCount}/{totalTodayTaskCount} 완료
+                </span>
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-1 mt-0.5 sm:mt-1">
-              <span className="sm:hidden order-2 text-[10px] font-extrabold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100 whitespace-nowrap">
-                {completedTodayTaskCount}/{totalTodayTaskCount}
+              <span className="sm:hidden order-2 flex items-center gap-1 whitespace-nowrap">
+                {inProgressTodayCount > 0 && (
+                  <span className="text-[10px] font-extrabold text-violet-700 bg-violet-50 px-1.5 py-0.5 rounded-full border border-violet-100">
+                    진행 {inProgressTodayCount}
+                  </span>
+                )}
+                <span className="text-[10px] font-extrabold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
+                  {completedTodayTaskCount}/{totalTodayTaskCount}
+                </span>
               </span>
               <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
                 {todayCompletionPercentage}%
@@ -955,6 +1013,7 @@ export default function App() {
               calendarEvents={calendarEvents}
               onSelectListId={handleSelectListId}
               onToggleComplete={handleToggleTaskComplete}
+              onToggleInProgress={handleToggleInProgress}
               onAddTaskClick={() => {
                 setEditingTask(null);
                 setTaskModalOpen(true);

@@ -276,3 +276,56 @@ export function isTaskToday(task: { due?: string; id?: string; status?: string }
   return false;
 }
 
+
+// ---------------------------------------------------------------------------
+// "진행중" (started but not finished)
+//
+// Google Tasks stores only needsAction and completed, so a third state has to
+// live somewhere that survives the round trip to Google. It goes on its own
+// last line of the task's notes: the title stays clean, which matters because
+// the weekly report is built from completed task titles. The trade-off is that
+// the Google Tasks app shows this line, and shows the task as merely unfinished.
+// ---------------------------------------------------------------------------
+
+export const WIP_MARKER = '-- 진행중 --';
+
+/** The marker line, optionally carrying what is left to do after a colon. */
+const WIP_LINE = /^--\s*진행중\s*(?::\s*(.*?))?\s*--$/;
+
+function splitNotes(notes?: string): { body: string; rest: string | null } {
+  const lines = (notes || '').split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const match = lines[i].trim().match(WIP_LINE);
+    if (match) {
+      lines.splice(i, 1);
+      return { body: lines.join('\n').replace(/\s+$/, ''), rest: match[1] || '' };
+    }
+  }
+  return { body: notes || '', rest: null };
+}
+
+/** A completed task is never "in progress", whatever its notes still say. */
+export function isTaskInProgress(task: { notes?: string; status?: string }): boolean {
+  if (task.status === 'completed') return false;
+  return splitNotes(task.notes).rest !== null;
+}
+
+/** What is left to do, when the marker carries it. */
+export function getTaskRemaining(task: { notes?: string; status?: string }): string {
+  if (!isTaskInProgress(task)) return '';
+  return splitNotes(task.notes).rest || '';
+}
+
+/** The notes with the marker line added or removed; keeps the user's own text. */
+export function setNotesInProgress(notes: string | undefined, on: boolean, remaining = ''): string {
+  const { body, rest } = splitNotes(notes);
+  if (!on) return body;
+  const keep = remaining || rest || '';
+  const marker = keep ? `-- 진행중: ${keep} --` : WIP_MARKER;
+  return body ? `${body}\n${marker}` : marker;
+}
+
+/** Notes without the marker, for the moment a task is actually finished. */
+export function stripInProgress(notes?: string): string {
+  return splitNotes(notes).body;
+}
