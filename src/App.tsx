@@ -38,7 +38,6 @@ import {
   getKoreaTodayYYYYMMDD,
   isTaskInProgress,
   setNotesInProgress,
-  stripInProgress,
 } from './utils/dateUtils';
 import { CheckCircle2, AlertCircle, Sparkles, CheckSquare, Calendar as CalendarIcon, PlusCircle, Target, Settings, Tag, Zap } from 'lucide-react';
 
@@ -375,27 +374,24 @@ export default function App() {
   // Task Toggle Completion
   const handleToggleTaskComplete = async (task: GoogleTask) => {
     const newStatus = task.status === 'completed' ? 'needsAction' : 'completed';
-    // Finishing clears the in-progress marker, which would otherwise outlive the
-    // state it describes and come back the moment the task is reopened.
-    const newNotes = newStatus === 'completed' ? stripInProgress(task.notes) : task.notes;
 
+    // Completing no longer touches the marker. The two are separate facts, and
+    // one quietly changing the other is the kind of surprise that makes you
+    // distrust what the screen says.
     setTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, status: newStatus, notes: newNotes } : t))
+      prev.map((t) => (t.id === task.id ? { ...t, status: newStatus } : t))
     );
 
     if (isAuthenticated && accessToken) {
       try {
         await updateTaskApi(accessToken, listIdForTask(task), task.id, {
           status: newStatus,
-          notes: newNotes || '',
         });
       } catch (err: any) {
         showToast('할 일 상태 업데이트에 실패했습니다.', 'error');
         // Revert on error
         setTasks((prev) =>
-          prev.map((t) =>
-            t.id === task.id ? { ...t, status: task.status, notes: task.notes } : t
-          )
+          prev.map((t) => (t.id === task.id ? { ...t, status: task.status } : t))
         );
       }
     }
