@@ -325,6 +325,15 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
 
   const taskNotesWithoutMarker = (task: GoogleTask) => stripInProgress(task.notes);
 
+  /** Overdue, with anything already under way lifted to the top. */
+  const overdueStartedFirst = useMemo(
+    () =>
+      [...filteredOverdueTasks].sort(
+        (a, b) => Number(isTaskInProgress(b)) - Number(isTaskInProgress(a))
+      ),
+    [filteredOverdueTasks]
+  );
+
   /** [under way, everything else], order preserved within each. */
   const splitByProgress = (list: GoogleTask[]): [GoogleTask[], GoogleTask[]] => [
     list.filter(isTaskInProgress),
@@ -690,7 +699,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
                     </span>
                   </div>
                   <div className="space-y-2">
-                    {filteredOverdueTasks.map((t) => renderTaskCard(t, true))}
+                    {overdueStartedFirst.map((t) => renderTaskCard(t, true))}
                   </div>
                 </div>
               )}
@@ -810,7 +819,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
                     </span>
                   </div>
                   <div className="space-y-2">
-                    {filteredOverdueTasks.map((t) => renderTaskCard(t, true))}
+                    {overdueStartedFirst.map((t) => renderTaskCard(t, true))}
                   </div>
                 </div>
               )}
