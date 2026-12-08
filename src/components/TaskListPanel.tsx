@@ -20,6 +20,7 @@ import {
   CheckCircle2,
   Circle,
   CircleDot,
+  ChevronDown,
   Plus,
   GripVertical,
   Clock,
@@ -69,6 +70,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
 }) => {
   const [filter, setFilter] = useState<'today' | 'active' | 'week'>('today');
   const [searchQuery, setSearchQuery] = useState('');
+  const [trayOpen, setTrayOpen] = useState(false);
   const todaySectionRef = useRef<HTMLDivElement>(null);
 
   const draggableContainerRef = useRef<HTMLDivElement>(null);
@@ -585,15 +587,31 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
             tabs below are a filter on dated work. */}
         {inProgressTasks.length > 0 && (
           <div className="mb-2.5 rounded-xl border border-violet-200 bg-violet-50/50 p-2">
-            <div className="flex items-center gap-1 px-1 pb-1.5">
-              <CircleDot className="w-3.5 h-3.5 text-violet-500" />
+            {/* Closed by default: two cards already fill a phone, and this band
+                sits above the list on every tab. */}
+            <button
+              type="button"
+              onClick={() => setTrayOpen((v) => !v)}
+              className="w-full flex items-center gap-1 px-1 text-left cursor-pointer"
+              aria-expanded={trayOpen}
+            >
+              <CircleDot className="w-3.5 h-3.5 text-violet-500 shrink-0" />
               <span className="text-[11px] font-bold text-violet-900">
                 진행중 ({inProgressTasks.length})
               </span>
-            </div>
-            <div className="space-y-2">
-              {inProgressTasks.map((t) => renderTaskCard(t, isTaskOverdue(t)))}
-            </div>
+              <span className="flex-1" />
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-violet-400 transition-transform ${
+                  trayOpen ? '' : '-rotate-90'
+                }`}
+              />
+            </button>
+
+            {trayOpen && (
+              <div className="space-y-2 pt-1.5">
+                {inProgressTasks.map((t) => renderTaskCard(t, isTaskOverdue(t)))}
+              </div>
+            )}
           </div>
         )}
 
