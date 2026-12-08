@@ -27,6 +27,7 @@ import { TaskListPanel } from './components/TaskListPanel';
 import { CalendarView } from './components/CalendarView';
 import { MobileAgendaView } from './components/MobileAgendaView';
 import { CalendarSelector } from './components/CalendarSelector';
+import { InProgressTray } from './components/InProgressTray';
 import { TaskModal } from './components/TaskModal';
 import { EventModal } from './components/EventModal';
 import { ConfirmModal } from './components/ConfirmModal';
@@ -782,6 +783,10 @@ export default function App() {
     setEventModalOpen(true);
   }, []);
 
+  // Shown above the calendar list rather than inside the task panel: work
+  // under way is a different kind of thing from a dated to-do.
+  const inProgressTasks = useMemo(() => tasks.filter(isTaskInProgress), [tasks]);
+
   const inProgressTodayCount = useMemo(
     () => tasks.filter((t) => isTaskToday(t, calendarEvents) && isTaskInProgress(t)).length,
     [tasks, calendarEvents]
@@ -1026,6 +1031,16 @@ export default function App() {
 
           {/* Right Area: Google Calendar */}
           <div className={`flex-1 md:h-full w-full flex flex-col gap-2.5 sm:gap-3 min-w-0 ${activeMobileTab === 'calendar' ? 'flex' : 'hidden md:flex'}`}>
+            <InProgressTray
+              tasks={inProgressTasks}
+              onToggleInProgress={handleToggleInProgress}
+              onToggleComplete={handleToggleTaskComplete}
+              onEditTaskClick={(task) => {
+                setEditingTask(task);
+                setTaskModalOpen(true);
+              }}
+            />
+
             <CalendarSelector
               calendars={calendars}
               selectedCalendarIds={selectedCalendarIds}

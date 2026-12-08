@@ -334,3 +334,25 @@ export function setNotesInProgress(notes: string | undefined, on: boolean, remai
 export function stripInProgress(notes?: string): string {
   return splitNotes(notes).body;
 }
+
+/** How far back the "지난 건" section reaches for work already finished. */
+export const RECENT_DONE_DAYS = 7;
+
+/**
+ * Belongs in the "지난 건" section: anything dated before today that is either
+ * still open, or was finished within the last week. Without the second half a
+ * task completed last Friday vanishes from every list the moment the week
+ * turns, reachable only by hunting for it on the calendar.
+ */
+export function isTaskRecentlyPast(task: { due?: string; status?: string }): boolean {
+  if (!task.due) return false;
+  const todayStr = getKoreaTodayYYYYMMDD();
+  const dueStr = getKoreaTodayYYYYMMDD(task.due);
+  if (dueStr >= todayStr) return false;
+  if (task.status === 'needsAction') return true;
+
+  const [y, m, d] = todayStr.split('-').map(Number);
+  const cutoff = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  cutoff.setUTCDate(cutoff.getUTCDate() - RECENT_DONE_DAYS);
+  return dueStr >= cutoff.toISOString().slice(0, 10);
+}

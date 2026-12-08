@@ -9,6 +9,7 @@ import {
   formatTaskDueDate,
   getKoreaThisWeekRange,
   getKoreaTodayYYYYMMDD,
+  isTaskRecentlyPast,
   buildTaskScheduleLookup,
   isTaskInProgress,
   getTaskRemaining,
@@ -70,7 +71,6 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
 }) => {
   const [filter, setFilter] = useState<'today' | 'active' | 'week'>('today');
   const [searchQuery, setSearchQuery] = useState('');
-  const [trayOpen, setTrayOpen] = useState(false);
   const todaySectionRef = useRef<HTMLDivElement>(null);
 
   const draggableContainerRef = useRef<HTMLDivElement>(null);
@@ -147,7 +147,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
 
   // 3. Overdue uncompleted tasks (Memoized)
   const overdueTasks = useMemo(() => {
-    return tasks.filter((t) => isTaskOverdue(t));
+    return tasks.filter((t) => isTaskRecentlyPast(t));
   }, [tasks]);
 
   // 4. Filtered lists with search query (Memoized)
@@ -583,38 +583,6 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
           />
         </div>
 
-        {/* Work under way, above the tabs: it belongs to no single day, and the
-            tabs below are a filter on dated work. */}
-        {inProgressTasks.length > 0 && (
-          <div className="mb-2.5 rounded-xl border border-violet-200 bg-violet-50/50 p-2">
-            {/* Closed by default: two cards already fill a phone, and this band
-                sits above the list on every tab. */}
-            <button
-              type="button"
-              onClick={() => setTrayOpen((v) => !v)}
-              className="w-full flex items-center gap-1 px-1 text-left cursor-pointer"
-              aria-expanded={trayOpen}
-            >
-              <CircleDot className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-              <span className="text-[11px] font-bold text-violet-900">
-                진행중 ({inProgressTasks.length})
-              </span>
-              <span className="flex-1" />
-              <ChevronDown
-                className={`w-3.5 h-3.5 text-violet-400 transition-transform ${
-                  trayOpen ? '' : '-rotate-90'
-                }`}
-              />
-            </button>
-
-            {trayOpen && (
-              <div className="space-y-2 pt-1.5">
-                {inProgressTasks.map((t) => renderTaskCard(t, isTaskOverdue(t)))}
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Filter Tabs (Today / Active / This Week) */}
         <div className="grid grid-cols-3 p-0.5 bg-slate-200/70 rounded-xl text-[11px] font-medium gap-0.5">
           <button
@@ -704,7 +672,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
                   <div className="flex items-center justify-between px-1">
                     <span className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
                       <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
-                      지난 미완료 ({filteredOverdueTasks.length})
+                      지난 건 ({filteredOverdueTasks.length})
                     </span>
                     <span className="text-[10px] font-semibold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
                       기한 지남
@@ -800,7 +768,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
                   <div className="flex items-center justify-between px-1">
                     <span className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
                       <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
-                      지난 미완료 ({filteredOverdueTasks.length})
+                      지난 건 ({filteredOverdueTasks.length})
                     </span>
                   </div>
                   <div className="space-y-2">
