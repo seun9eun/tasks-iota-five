@@ -204,7 +204,12 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
       inProgressTasks: tasks
         .filter((t) => isTaskInProgress(t))
         .filter(matchesSearch)
-        .sort((a, b) => Number(isTaskOverdue(b)) - Number(isTaskOverdue(a))),
+        .sort((a, b) => {
+          const doneA = a.status === 'completed' ? 1 : 0;
+          const doneB = b.status === 'completed' ? 1 : 0;
+          if (doneA !== doneB) return doneA - doneB;
+          return Number(isTaskOverdue(b)) - Number(isTaskOverdue(a));
+        }),
     };
   }, [tasks, todayTasks, overdueTasks, thisWeekTasks, searchQuery, calendarEvents, taskScheduledDateSet]);
 
@@ -433,8 +438,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
 
           {/* Quick Schedule, Edit & Delete Buttons */}
           <div className="flex items-center gap-1.5">
-            {!isCompleted && (
-              <button
+            <button
                 type="button"
                 onClick={() => onToggleInProgress(task)}
                 className={`inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded-lg border transition cursor-pointer active:scale-95 shrink-0 ${
@@ -447,7 +451,6 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
                 <CircleDot className="w-3 h-3" />
                 <span>진행중</span>
               </button>
-            )}
             {onScheduleTaskQuickly && !isCompleted && (
               <button
                 type="button"

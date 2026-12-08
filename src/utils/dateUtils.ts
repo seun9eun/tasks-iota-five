@@ -304,9 +304,14 @@ function splitNotes(notes?: string): { body: string; rest: string | null } {
   return { body: notes || '', rest: null };
 }
 
-/** A completed task is never "in progress", whatever its notes still say. */
+/**
+ * Completed and in-progress are separate things: "I have checked my part off"
+ * and "the job is still open". Both at once is the handover case — the banner
+ * is resized, the CMS entry is not. Checking a task off still clears the
+ * marker, so the common case needs no thought; marking it again afterwards is
+ * deliberate and sticks.
+ */
 export function isTaskInProgress(task: { notes?: string; status?: string }): boolean {
-  if (task.status === 'completed') return false;
   return splitNotes(task.notes).rest !== null;
 }
 
