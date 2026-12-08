@@ -154,6 +154,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
   const {
     filteredTodayTasks,
     filteredOverdueTasks,
+    filteredRecentPastTasks,
     filteredThisWeekTasks,
     activeTasks,
     inProgressTasks,
@@ -200,7 +201,9 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
 
     return {
       filteredTodayTasks: notStarted(today),
-      filteredOverdueTasks: notStarted(overdue),
+      // 오늘 탭은 아직 할 일만 보여준다. 완료된 지난 건은 기록이지 할 일이 아니다.
+      filteredOverdueTasks: notStarted(overdue.filter((t) => t.status === 'needsAction')),
+      filteredRecentPastTasks: notStarted(overdue),
       filteredThisWeekTasks: notStarted(thisWeek),
       activeTasks: notStarted(active),
       inProgressTasks: tasks
@@ -705,7 +708,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
             </div>
           )
         ) : (
-          filteredThisWeekTasks.length === 0 && filteredOverdueTasks.length === 0 ? (
+          filteredThisWeekTasks.length === 0 && filteredRecentPastTasks.length === 0 ? (
             <div className="text-center py-12 px-4">
               <CalendarRange className="w-10 h-10 text-slate-300 mx-auto mb-2 stroke-[1.5]" />
               <p className="text-slate-500 font-medium text-xs">이번 주({weekRangeFormatted})에 예정된 할 일이 없습니다!</p>
@@ -763,16 +766,16 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
               })}
 
               {/* Overdue Section */}
-              {filteredOverdueTasks.length > 0 && (
+              {filteredRecentPastTasks.length > 0 && (
                 <div className="mt-4 pt-3 border-t border-amber-200/60 space-y-2">
                   <div className="flex items-center justify-between px-1">
                     <span className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
                       <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
-                      지난 건 ({filteredOverdueTasks.length})
+                      지난 건 ({filteredRecentPastTasks.length})
                     </span>
                   </div>
                   <div className="space-y-2">
-                    {filteredOverdueTasks.map((t) => renderTaskCard(t, true))}
+                    {filteredRecentPastTasks.map((t) => renderTaskCard(t, true))}
                   </div>
                 </div>
               )}
