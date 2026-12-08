@@ -1,11 +1,21 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { GoogleCalendarEvent, GoogleTask, GoogleCalendarListEntry, TASK_EVENT_ID_PREFIX } from '../types';
 import { getKoreaTodayYYYYMMDD } from '../utils/dateUtils';
-import { CheckSquare, Square, CheckCircle2 } from 'lucide-react';
+import { CheckSquare, Square, CheckCircle2, X, CalendarDays } from 'lucide-react';
+
+/** One row of the day sheet: a calendar event or a task marker, as FullCalendar holds it. */
+interface DaySheetRow {
+  key: string;
+  time: string;
+  title: string;
+  color: string;
+  task?: GoogleTask;
+  fcEvent: any;
+}
 
 interface CalendarViewProps {
   events: GoogleCalendarEvent[];
@@ -31,6 +41,45 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onEditTaskClick,
 }) => {
   const calendarRef = useRef<any>(null);
+
+  // A day whose "+N more" was clicked. The built-in popover is a few hundred
+  // pixels wide and anchored to the cell, which on a busy day is unreadable;
+  // this opens the whole day in the middle of the screen instead.
+  const [daySheet, setDaySheet] = useState<{ date: Date; rows: DaySheetRow[] } | null>(null);
+
+  useEffect(() => {
+    if (!daySheet) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDaySheet(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [daySheet]);
+
+  /** Opening an event is the same whether it was clicked in the grid or the day sheet. */
+  const openFcEvent = (fcEvent: any) => {
+    const isTask = fcEvent.extendedProps?.isTask;
+    const rawTask = fcEvent.extendedProps?.rawTask as GoogleTask | undefined;
+
+    if (isTask && rawTask && onEditTaskClick) {
+      onEditTaskClick(rawTask);
+      return;
+    }
+
+    const raw = fcEvent.extendedProps?.rawGoogleEvent as GoogleCalendarEvent;
+    if (raw) {
+      onEventClick(raw);
+    } else {
+      onEventClick({
+        id: fcEvent.id,
+        summary: fcEvent.title,
+        start: { dateTime: fcEvent.startStr },
+        end: { dateTime: fcEvent.endStr },
+        description: fcEvent.extendedProps?.description,
+        location: fcEvent.extendedProps?.location,
+      });
+    }
+  };
 
   // Helper map for calendar colors
   const calMap = new Map<string, GoogleCalendarListEntry>();
@@ -131,6 +180,30 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         selectable={true}
         selectMirror={true}
         dayMaxEvents={true}
+        moreLinkClick={(info) => {
+          const rows: DaySheetRow[] = info.allSegs.map((seg: any, i: number) => {
+            const ev = seg.event;
+            return {
+              key: `${ev.id}-${i}`,
+              time: ev.allDay
+                ? '종일'
+                : ev.start?.toLocaleTimeString('ko-KR', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false,
+                  }) || '',
+              title: ev.title,
+              color: ev.backgroundColor || '#3b82f6',
+              task: ev.extendedProps?.rawTask as GoogleTask | undefined,
+              fcEvent: ev,
+            };
+          });
+          setDaySheet({ date: info.date, rows });
+          // FullCalendar opens its own anchored popover when this handler returns
+          // nothing, and navigates when it returns a view name. A non-string
+          // keeps both from happening, leaving only the sheet above.
+          return true as unknown as string;
+        }}
         height="100%"
         slotMinTime="06:00:00"
         slotMaxTime="23:00:00"
@@ -219,33 +292,106 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           }
           onEventChangeTime(eventId, startISO, endISO);
         }}
-        eventClick={(info) => {
-          const isTask = info.event.extendedProps?.isTask;
-          const rawTask = info.event.extendedProps?.rawTask as GoogleTask | undefined;
-
-          if (isTask && rawTask && onEditTaskClick) {
-            onEditTaskClick(rawTask);
-            return;
-          }
-
-          const raw = info.event.extendedProps?.rawGoogleEvent as GoogleCalendarEvent;
-          if (raw) {
-            onEventClick(raw);
-          } else {
-            onEventClick({
-              id: info.event.id,
-              summary: info.event.title,
-              start: { dateTime: info.event.startStr },
-              end: { dateTime: info.event.endStr },
-              description: info.event.extendedProps?.description,
-              location: info.event.extendedProps?.location,
-            });
-          }
-        }}
+        eventClick={(info) => openFcEvent(info.event)}
         select={(info) => {
           onDateSelect(info.startStr, info.endStr);
         }}
       />
+
+      {daySheet && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+          onClick={() => setDaySheet(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="이 날짜의 일정"
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="w-4 h-4 text-slate-500" />
+                <h3 className="text-base font-bold text-slate-900">
+                  {daySheet.date.toLocaleDateString('ko-KR', {
+                    month: 'long',
+                    day: 'numeric',
+                    weekday: 'short',
+                  })}
+                </h3>
+                <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+                  {daySheet.rows.length}건
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDaySheet(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                aria-label="닫기"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <ul className="p-3 space-y-1.5">
+              {daySheet.rows.map((row) => (
+                <li key={row.key}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setDaySheet(null);
+                      openFcEvent(row.fcEvent);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' && e.key !== ' ') return;
+                      e.preventDefault();
+                      setDaySheet(null);
+                      openFcEvent(row.fcEvent);
+                    }}
+                    className="w-full flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-white text-left hover:bg-slate-50 transition cursor-pointer"
+                  >
+                    <span
+                      className="w-[3px] self-stretch rounded-full shrink-0"
+                      style={{ backgroundColor: row.color }}
+                    />
+                    <span className="text-[11px] font-bold text-slate-500 w-12 shrink-0 tabular-nums">
+                      {row.time}
+                    </span>
+                    <span
+                      className={`flex-1 min-w-0 truncate text-sm font-semibold ${
+                        row.task?.status === 'completed'
+                          ? 'line-through text-slate-400'
+                          : 'text-slate-800'
+                      }`}
+                    >
+                      {row.title}
+                    </span>
+                    {row.task && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleTaskComplete(row.task!);
+                        }}
+                        className="shrink-0 p-1 cursor-pointer"
+                        title={row.task.status === 'completed' ? '미완료로 변경' : '완료로 변경'}
+                      >
+                        {row.task.status === 'completed' ? (
+                          <CheckCircle2 className="w-[18px] h-[18px] text-emerald-600" />
+                        ) : (
+                          <Square className="w-[18px] h-[18px] text-slate-300" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
