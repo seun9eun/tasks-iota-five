@@ -149,7 +149,13 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
   }, [tasks]);
 
   // 4. Filtered lists with search query (Memoized)
-  const { filteredTodayTasks, filteredOverdueTasks, filteredThisWeekTasks, activeTasks } = useMemo(() => {
+  const {
+    filteredTodayTasks,
+    filteredOverdueTasks,
+    filteredThisWeekTasks,
+    activeTasks,
+    inProgressTasks,
+  } = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     const matchesSearch = (task: GoogleTask) => {
       if (!query) return true;
@@ -185,11 +191,20 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
         return aDue.localeCompare(bDue);
       });
 
+    // Work under way is pulled out of every dated list and shown in one tray
+    // above the tabs: its due date is usually stale, which used to bury exactly
+    // the thing being carried.
+    const notStarted = (list: GoogleTask[]) => list.filter((t) => !isTaskInProgress(t));
+
     return {
-      filteredTodayTasks: today,
-      filteredOverdueTasks: overdue,
-      filteredThisWeekTasks: thisWeek,
-      activeTasks: active,
+      filteredTodayTasks: notStarted(today),
+      filteredOverdueTasks: notStarted(overdue),
+      filteredThisWeekTasks: notStarted(thisWeek),
+      activeTasks: notStarted(active),
+      inProgressTasks: tasks
+        .filter((t) => isTaskInProgress(t))
+        .filter(matchesSearch)
+        .sort((a, b) => Number(isTaskOverdue(b)) - Number(isTaskOverdue(a))),
     };
   }, [tasks, todayTasks, overdueTasks, thisWeekTasks, searchQuery, calendarEvents, taskScheduledDateSet]);
 
@@ -325,37 +340,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
 
   const taskNotesWithoutMarker = (task: GoogleTask) => stripInProgress(task.notes);
 
-  /** Overdue, with anything already under way lifted to the top. */
-  const overdueStartedFirst = useMemo(
-    () =>
-      [...filteredOverdueTasks].sort(
-        (a, b) => Number(isTaskInProgress(b)) - Number(isTaskInProgress(a))
-      ),
-    [filteredOverdueTasks]
-  );
 
-  /** [under way, everything else], order preserved within each. */
-  const splitByProgress = (list: GoogleTask[]): [GoogleTask[], GoogleTask[]] => [
-    list.filter(isTaskInProgress),
-    list.filter((t) => !isTaskInProgress(t)),
-  ];
-
-  const renderInProgressSection = (list: GoogleTask[], isOverdueSection = false) => {
-    if (list.length === 0) return null;
-    return (
-      <div className="space-y-2">
-        <div className="flex items-center px-1">
-          <span className="text-[11px] font-bold text-violet-800 flex items-center gap-1">
-            <CircleDot className="w-3.5 h-3.5 text-violet-500" />
-            진행중 ({list.length})
-          </span>
-        </div>
-        <div className="space-y-2">
-          {list.map((t) => renderTaskCard(t, isOverdueSection))}
-        </div>
-      </div>
-    );
-  };
 
   const renderTaskCard = (task: GoogleTask, isOverdueSection: boolean = false) => {
     const isCompleted = task.status === 'completed';
@@ -593,6 +578,22 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
           />
         </div>
 
+        {/* Work under way, above the tabs: it belongs to no single day, and the
+            tabs below are a filter on dated work. */}
+        {inProgressTasks.length > 0 && (
+          <div className="mb-2.5 rounded-xl border border-violet-200 bg-violet-50/50 p-2">
+            <div className="flex items-center gap-1 px-1 pb-1.5">
+              <CircleDot className="w-3.5 h-3.5 text-violet-500" />
+              <span className="text-[11px] font-bold text-violet-900">
+                진행중 ({inProgressTasks.length})
+              </span>
+            </div>
+            <div className="space-y-2">
+              {inProgressTasks.map((t) => renderTaskCard(t, isTaskOverdue(t)))}
+            </div>
+          </div>
+        )}
+
         {/* Filter Tabs (Today / Active / This Week) */}
         <div className="grid grid-cols-3 p-0.5 bg-slate-200/70 rounded-xl text-[11px] font-medium gap-0.5">
           <button
@@ -656,29 +657,19 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
             </div>
           ) : (
             <>
-              {/* Section 1 - Today's Tasks, work under way first */}
+              {/* Section 1 - Today's Tasks */}
               {filteredTodayTasks.length > 0 ? (
-                (() => {
-                  const [started, notStarted] = splitByProgress(filteredTodayTasks);
-                  return (
-                    <div className="space-y-3">
-                      {renderInProgressSection(started)}
-                      {notStarted.length > 0 && (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between px-1">
-                            <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                              <CalendarDays className="w-3.5 h-3.5 text-blue-600" />
-                              오늘의 할 일 ({notStarted.length})
-                            </span>
-                          </div>
-                          <div className="space-y-2">
-                            {notStarted.map((t) => renderTaskCard(t, false))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                      <CalendarDays className="w-3.5 h-3.5 text-blue-600" />
+                      오늘의 할 일 ({filteredTodayTasks.length})
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {filteredTodayTasks.map((t) => renderTaskCard(t, false))}
+                  </div>
+                </div>
               ) : (
                 <div className="p-3.5 bg-blue-50/40 border border-blue-100 rounded-xl text-center">
                   <p className="text-xs text-blue-800 font-semibold">오늘 마감인 할 일이 없습니다.</p>
@@ -699,7 +690,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
                     </span>
                   </div>
                   <div className="space-y-2">
-                    {overdueStartedFirst.map((t) => renderTaskCard(t, true))}
+                    {filteredOverdueTasks.map((t) => renderTaskCard(t, true))}
                   </div>
                 </div>
               )}
@@ -712,39 +703,17 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
               <p className="text-slate-500 font-medium text-xs">미완료된 할 일이 없습니다!</p>
             </div>
           ) : (
-            (() => {
-              const [started, notStarted] = splitByProgress(activeTasks);
-              return (
-                <div className="space-y-3">
-                  {started.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="flex items-center px-1">
-                        <span className="text-[11px] font-bold text-violet-800 flex items-center gap-1">
-                          <CircleDot className="w-3.5 h-3.5 text-violet-500" />
-                          진행중 ({started.length})
-                        </span>
-                      </div>
-                      <div className="space-y-2">
-                        {started.map((t) => renderTaskCard(t, isTaskOverdue(t)))}
-                      </div>
-                    </div>
-                  )}
-                  {notStarted.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between px-1">
-                        <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1">
-                          <ListTodo className="w-3.5 h-3.5 text-blue-600" />
-                          아직 시작 안 함 ({notStarted.length})
-                        </span>
-                      </div>
-                      <div className="space-y-2">
-                        {notStarted.map((t) => renderTaskCard(t, isTaskOverdue(t)))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1">
+                  <ListTodo className="w-3.5 h-3.5 text-blue-600" />
+                  미완료 할 일 ({activeTasks.length})
+                </span>
+              </div>
+              <div className="space-y-2">
+                {activeTasks.map((t) => renderTaskCard(t, isTaskOverdue(t)))}
+              </div>
+            </div>
           )
         ) : (
           filteredThisWeekTasks.length === 0 && filteredOverdueTasks.length === 0 ? (
@@ -797,12 +766,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
                       <p className="text-[11px] text-slate-300 py-2 px-1">비어 있음</p>
                     ) : (
                       <div className="space-y-2 pt-2">
-                        {[...day.tasks]
-                          .sort(
-                            (a, b) =>
-                              Number(isTaskInProgress(b)) - Number(isTaskInProgress(a))
-                          )
-                          .map((t) => renderTaskCard(t, false))}
+                        {day.tasks.map((t) => renderTaskCard(t, false))}
                       </div>
                     )}
                   </div>
@@ -819,7 +783,7 @@ export const TaskListPanel: React.FC<TaskListPanelProps> = ({
                     </span>
                   </div>
                   <div className="space-y-2">
-                    {overdueStartedFirst.map((t) => renderTaskCard(t, true))}
+                    {filteredOverdueTasks.map((t) => renderTaskCard(t, true))}
                   </div>
                 </div>
               )}
