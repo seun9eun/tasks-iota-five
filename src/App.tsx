@@ -347,6 +347,31 @@ export default function App() {
     }
   };
 
+  // Tasks also change outside this page (the schedule sheet marks them done), so
+  // re-read them when the tab comes back into view. Tasks only, and silently: the
+  // full load would reset the selected list and calendar filters.
+  useEffect(() => {
+    if (!isAuthenticated || !accessToken) return;
+    const onVisible = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const fresh =
+          selectedListId === 'all-lists'
+            ? // Not fetchTasksForAllLists: it drops lists that fail, which would
+              // silently blank tasks when the network is still waking up.
+              (await Promise.all(taskLists.map((l) => fetchTasks(accessToken, l.id)))).flat()
+            : await fetchTasks(accessToken, selectedListId);
+        // If anything was edited while this was loading, the result is already
+        // stale. Keep what is on screen; the next return picks it up.
+        setTasks((prev) => (prev === tasks ? fresh : prev));
+      } catch (err) {
+        console.warn('Task refresh on tab return failed:', err);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [isAuthenticated, accessToken, selectedListId, taskLists, tasks]);
+
   // Task List Switch
   const handleSelectListId = async (listId: string) => {
     setSelectedListId(listId);
